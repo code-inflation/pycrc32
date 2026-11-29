@@ -1,6 +1,6 @@
 # pycrc32
 ![PyPI - Version](https://img.shields.io/pypi/v/pycrc32)
-![Python Version](https://img.shields.io/badge/python-3.8%20%7C%203.9%20%7C%203.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue)
+![Python Version](https://img.shields.io/badge/CPython-3.11%E2%80%933.15-blue)
 ![PyPI - License](https://img.shields.io/pypi/l/pycrc32)
 ![PyPI - Downloads](https://img.shields.io/pypi/dm/pycrc32)
 
@@ -12,6 +12,11 @@ Big thanks to [rust-crc32fast](https://github.com/srijs/rust-crc32fast) - this p
 ```sh
 pip install pycrc32
 ```
+
+`pycrc32` 0.4 supports standard (GIL-enabled) CPython 3.11–3.15. If you
+need Python 3.8–3.10 or the previous PyPy wheels, use `pycrc32==0.3.0`.
+The checksum API is unchanged. Linux wheels for ARMv7 with glibc now require
+glibc 2.31; the other Linux wheel targets still include their previous architectures.
 
 ## Usage
 ```python
@@ -64,22 +69,43 @@ hasher2 = Hasher()
 hasher2.update(b"Data block 2")
 checksum2 = hasher2.finalize()
 
-# Combine checksums from hasher1 into hasher2
-hasher1.combine(hasher2)  # Combine the state of hasher2 into hasher1
+# Append the checksum state from the second block to the first.
+hasher1.combine(hasher2)  # hasher2 is unchanged
 
 # The final checksum after combination
 combined_checksum = hasher1.finalize()
 print(f"Combined checksum: {combined_checksum}")
 ```
 
-## Speed
-The performance of `pycrc32` has been benchmarked on a trusty old Intel i7-8550U using 32MB of random input data. Below is a comparison of the median computation times across different libraries:
+## Development
 
-| Library   | Median Time (s) |
-|-----------|-----------------|
-| `pycrc32` | 0.002703        |
-| `zlib`    | 0.019796        |
-| `fastcrc` | 0.071426        |
+With Python 3.11+ and Rust installed, run:
 
-We reach almost 10x performance improvements compared to the `zlib` baseline implementation.  
-See `scripts/bench.py` for more details.
+```sh
+uv sync --locked
+uv run --locked python -I -m pytest -q tests
+cargo fmt --check
+cargo clippy --locked -- -D warnings
+```
+
+CI also installs and tests the built wheel for each platform and Python version,
+plus a source distribution, outside the source tree.
+
+## Performance
+
+CI compares the PR against its base commit on native Linux x86-64 and ARM64.
+It builds both release wheels using the same toolchain and CPython version, then
+measures `crc32` and `Hasher.update` from empty input through 32 MiB. `zlib.crc32`
+is shown for reference, not used as the regression baseline.
+
+To reproduce locally, build the two release wheels and install them into separate
+virtual environments created from the same Python executable. Then run:
+
+```sh
+python scripts/bench.py --baseline /path/to/base-env/bin/python \
+  --candidate /path/to/new-env/bin/python --max-regression 5
+```
+
+The benchmark alternates baseline and candidate and reports median latency and
+throughput. The CI budget flags median slowdowns above 5% and 3 ns per call, then
+repeats the comparison with more samples before failing the check.

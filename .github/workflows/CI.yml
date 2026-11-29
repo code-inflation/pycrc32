@@ -100,6 +100,60 @@ jobs:
           path: dist/*.tar.gz
           if-no-files-found: error
 
+  benchmark:
+    name: Benchmark (${{ matrix.arch }})
+    if: github.event_name == 'pull_request'
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: benchmark-base
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: '3.12'
+      - name: Build and install both release wheels
+        env:
+          RUSTUP_TOOLCHAIN: ${{ env.RUST_VERSION }}
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          for build in baseline candidate; do
+            work="$RUNNER_TEMP/$build"
+            uv venv --python 3.12 "$work/env"
+            if [[ "$build" == baseline ]]; then
+              manifest=benchmark-base/Cargo.toml
+            else
+              manifest=Cargo.toml
+            fi
+            uv run --locked --only-group build maturin build --release --locked \
+              --compatibility linux --manifest-path "$manifest" \
+              --interpreter "$work/env/bin/python" --out "$work/dist"
+            uv pip install --python "$work/env/bin/python" --no-index --no-deps "$work"/dist/*.whl
+          done
+      - name: Compare latency and throughput
+        run: |
+          set -o pipefail
+          benchmark() {
+            python scripts/bench.py --baseline "$RUNNER_TEMP/baseline/env/bin/python" \
+              --candidate "$RUNNER_TEMP/candidate/env/bin/python" --max-regression 5 "$@" \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          if ! benchmark; then
+            echo 'Retrying with nine samples to check for a repeatable slowdown.' | tee -a "$GITHUB_STEP_SUMMARY"
+            benchmark --rounds 9
+          fi
+
   release:
     name: Publish to PyPI
     runs-on: ubuntu-24.04
