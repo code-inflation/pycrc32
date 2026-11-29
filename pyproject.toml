@@ -2,42 +2,57 @@
 name = "pycrc32"
 description = "Python module for SIMD-accelerated CRC32 checksum computation"
 readme = "README.md"
-authors = [
-{ name = "Robin Bürgi", email = "robin.buergi@gmail.com" },
-]
-license = { file = "LICENSE.txt" }
-requires-python = ">=3.8"
+authors = [{ name = "Robin Bürgi", email = "robin.buergi@gmail.com" }]
+license = "MIT"
+license-files = ["LICENSE.txt"]
+requires-python = ">=3.11"
 dynamic = ["version"]
 
 classifiers = [
     "Programming Language :: Rust",
-    "Programming Language :: Python",
-    "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.8",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
-    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Programming Language :: Python :: Implementation :: CPython",
     "Operating System :: OS Independent",
     "Topic :: Scientific/Engineering",
 ]
-keywords = [
-    "crc",
-    "crc32",
-    "simd",
-    "checksum",
-]
+keywords = ["crc", "crc32", "simd", "checksum"]
 
 [project.urls]
 Homepage = "https://github.com/code-inflation/pycrc32"
 Repository = "https://github.com/code-inflation/pycrc32"
 
 [build-system]
-requires = ["maturin>=1.9,<2.0"]
+requires = ["maturin>=1.16,<2"]
 build-backend = "maturin"
 
-[tool.maturin]
-features = ["pyo3/extension-module"]
+[dependency-groups]
+build = ["maturin==1.16.0"]
+test = ["pytest==9.2.0"]
+dev = [{ include-group = "build" }, { include-group = "test" }]
+
+[tool.cibuildwheel]
+build = "cp31[1-5]-*"
+test-groups = ["test"]
+test-sources = ["tests"]
+test-command = "python -I -m pytest -q tests"
+config-settings = { "maturin.build-args" = "--locked --auditwheel skip" }
+
+[tool.cibuildwheel.linux]
+before-all = "sh {project}/scripts/setup-wheel-rust.sh"
+environment-pass = ["RUST_VERSION"]
+environment = { PATH = "$HOME/.cargo/bin:$PATH" }
+manylinux-x86_64-image = "manylinux2014"
+manylinux-i686-image = "manylinux2014"
+manylinux-aarch64-image = "manylinux2014"
+manylinux-ppc64le-image = "manylinux2014"
+manylinux-s390x-image = "manylinux2014"
+manylinux-armv7l-image = "manylinux_2_31"
+
+[[tool.cibuildwheel.overrides]]
+select = "*-macosx_x86_64"
+environment = { MACOSX_DEPLOYMENT_TARGET = "10.12" }
