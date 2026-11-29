@@ -1,10 +1,10 @@
 [package]
 name = "pycrc32"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
 authors = ["cybuerg <robin.buergi@gmail.com>"]
 description = "Python module for SIMD-accelerated CRC32 checksum computation"
-license = "MIT License"
+license = "MIT"
 homepage = "https://github.com/code-inflation/pycrc32"
 repository = "https://github.com/code-inflation/pycrc32"
 readme = "README.md"
@@ -15,6 +15,6 @@ name = "pycrc32"
 crate-type = ["cdylib"]
 
 [dependencies]
-crc32fast = "1.4.2"
-pyo3 = "0.25.1"
+crc32fast = "1.5.6"
+pyo3 = "0.30.1"
 
