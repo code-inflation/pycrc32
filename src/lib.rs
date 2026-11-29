@@ -3,10 +3,15 @@ use pyo3::prelude::*;
 use crc32fast::hash;
 use crc32fast::Hasher as RustHasher;
 
-/// Calculates the crc32 hash using the crc32fast crate
+mod large;
+
+/// Calculates the IEEE CRC32 checksum of a byte string.
 #[pyfunction]
 fn crc32(bytes: &[u8]) -> u32 {
-    hash(bytes)
+    match large::try_hash(bytes) {
+        Some(hasher) => hasher.finalize(),
+        None => hash(bytes),
+    }
 }
 
 /// Represents an in-progress CRC32 computation in Python.
@@ -34,7 +39,11 @@ impl Hasher {
 
     /// Process the given byte slice and update the hash state.
     fn update(&mut self, data: &[u8]) {
-        self.hasher.update(data);
+        if let Some(chunk) = large::try_hash(data) {
+            self.hasher.combine(&chunk);
+        } else {
+            self.hasher.update(data);
+        }
     }
 
     /// Finalize the hash state and return the computed CRC32 value.

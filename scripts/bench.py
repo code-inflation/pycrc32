@@ -139,7 +139,7 @@ def compare_libraries(rounds):
     )
     print("\n| Library | Median time (ms) |\n|:--|--:|")
     for name, samples in timings.items():
-        print(f"| `{name}` | {statistics.median(samples) * 1e3:.2f} |")
+        print(f"| `{name}` | {statistics.median(samples) * 1e3:.3f} |")
 
 
 def main():
