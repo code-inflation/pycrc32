@@ -6,7 +6,7 @@
 
 
 `pycrc32` is a Python module for SIMD-accelerated CRC32 checksum computation.  
-Big thanks to [rust-crc32fast](https://github.com/srijs/rust-crc32fast) - this project just provides Python bindings for their Rust implementation.
+It uses [crc32fast](https://github.com/srijs/rust-crc32fast) for its core CRC and has a parallel path for large ARM64 buffers.
 
 ## Installation
 ```sh
@@ -93,22 +93,25 @@ plus a source distribution, outside the source tree.
 
 ## Performance
 
-Time to checksum the same 32 MiB buffer with IEEE CRC32. These are medians of
-nine batches on an ARM64 Linux (musl) VM with CPython 3.12.16 and hardware CRC32
-and PMULL available. Lower is better.
+Time to checksum the same 32 MiB buffer with IEEE CRC32 on an ARM64 Linux
+(musl) VM with CPython 3.12.16. These are warm release-wheel measurements,
+summarized across repeated nine-batch runs. Lower is better.
 
 | Library | Median time (ms) |
 |:--|--:|
-| `pycrc32` 0.4.0 | 0.69 |
-| `zlib` 1.4 | 9.78 |
-| `fastcrc` 0.5.0 | 0.57 |
+| `pycrc32` with parallel ARM64 path | 0.417 |
+| `pycrc32` before the parallel change | 0.733 |
+| `zlib` 1.4 | 10.141 |
+| `fastcrc` 0.5.0 | 0.598 |
 
-On the same VM, a wheel built from `master` before the update took 7.46 ms.
-`pycrc32` 0.4 is about 11× faster than that build and 14× faster than `zlib` for
-this workload. `fastcrc` was faster on this input: it switched from a table-based
-implementation to [a SIMD backend in 0.4](https://github.com/overcat/fastcrc/releases/tag/v0.4.0).
-The ranking can vary by CPU, input size, and library build. To run the comparison
-yourself:
+For inputs of at least 16 MiB on ARM64 Linux or macOS, `pycrc32` can use the
+calling thread and three workers. This needs at least four available CPU threads
+and hardware CRC32, PMULL, and SHA-3 instructions. Smaller inputs and other
+machines use `crc32fast` directly. The parallel path trades more CPU work for
+lower elapsed time; the first call also has to start the workers. Results vary
+with CPU, input size, and available memory bandwidth.
+
+To run the comparison yourself:
 
 ```sh
 uv run --locked --with fastcrc==0.5.0 python -I scripts/bench.py --libraries --rounds 9

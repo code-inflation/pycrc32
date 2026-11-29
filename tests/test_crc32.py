@@ -1,4 +1,8 @@
+import os
+import platform
 import random
+import subprocess
+import sys
 import zlib
 
 import pytest
@@ -33,6 +37,62 @@ def test_zlib_parity(size):
         for i in range(0, size, 137):
             hasher.update(data[i : i + 137])
         assert hasher.finalize() == zlib.crc32(data, seed)
+
+
+@pytest.mark.parametrize("size", [(16 << 20) - 1, 16 << 20, (32 << 20) + 13])
+def test_large_buffer(size):
+    block = random.Random(42).randbytes(131071)
+    data = (block * (size // len(block) + 1))[:size]
+    prefix, suffix = b"prefix", b"suffix"
+    seed = 0xDEADBEEF
+
+    assert crc32(data) == zlib.crc32(data)
+    hasher = Hasher.with_initial(seed)
+    hasher.update(prefix)
+    hasher.update(data)
+    crc = zlib.crc32(data, zlib.crc32(prefix, seed))
+    assert hasher.finalize() == crc
+    hasher.combine(hasher_for(suffix))
+    assert hasher.finalize() == zlib.crc32(suffix, crc)
+
+    # The length of a hasher that used the large-buffer path must also be
+    # correct when it is used on the right-hand side of combine().
+    combined = hasher_for(prefix)
+    combined.combine(hasher_for(data))
+    assert combined.finalize() == zlib.crc32(data, zlib.crc32(prefix))
+
+
+@pytest.mark.skipif(
+    not hasattr(os, "fork") or platform.machine() not in {"aarch64", "arm64"},
+    reason="only the ARM64 backend starts workers",
+)
+def test_large_crc_after_fork():
+    subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-Wignore::DeprecationWarning",
+            "-c",
+            """
+import os
+import signal
+import zlib
+from pycrc32 import crc32
+
+data = b"abcd" * (4 << 20)
+expected = zlib.crc32(data)
+assert crc32(data) == expected  # Initialize the worker pool in the parent.
+pid = os.fork()
+if pid == 0:
+    signal.alarm(5)
+    os._exit(0 if crc32(data) == expected else 1)
+_, status = os.waitpid(pid, 0)
+assert os.waitstatus_to_exitcode(status) == 0
+""",
+        ],
+        check=True,
+        timeout=15,
+    )
 
 
 def test_finalize_is_repeatable_and_can_continue():
