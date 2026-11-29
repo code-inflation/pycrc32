@@ -93,6 +93,29 @@ plus a source distribution, outside the source tree.
 
 ## Performance
 
+Time to checksum the same 32 MiB buffer with IEEE CRC32. These are medians of
+nine batches on an ARM64 Linux (musl) VM with CPython 3.12.16 and hardware CRC32
+and PMULL available. Lower is better.
+
+| Library | Median time (ms) |
+|:--|--:|
+| `pycrc32` 0.4.0 | 0.69 |
+| `zlib` 1.4 | 9.78 |
+| `fastcrc` 0.5.0 | 0.57 |
+
+On the same VM, a wheel built from `master` before the update took 7.46 ms.
+`pycrc32` 0.4 is about 11× faster than that build and 14× faster than `zlib` for
+this workload. `fastcrc` was faster on this input: it switched from a table-based
+implementation to [a SIMD backend in 0.4](https://github.com/overcat/fastcrc/releases/tag/v0.4.0).
+The ranking can vary by CPU, input size, and library build. To run the comparison
+yourself:
+
+```sh
+uv run --locked --with fastcrc==0.5.0 python -I scripts/bench.py --libraries --rounds 9
+```
+
+### Checking for regressions
+
 CI compares the PR against its base commit on native Linux x86-64 and ARM64.
 It builds both release wheels using the same toolchain and CPython version, then
 measures `crc32` and `Hasher.update` from empty input through 32 MiB. `zlib.crc32`

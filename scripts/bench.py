@@ -1,4 +1,4 @@
-"""Compare two installed release wheels using the same Python and hardware."""
+"""Benchmark CRC32 libraries or check two release wheels for regressions."""
 
 import argparse
 import json
@@ -108,11 +108,46 @@ def report(results, max_regression):
     return bool(regressions)
 
 
+def compare_libraries(rounds):
+    import random
+    import zlib
+
+    from pycrc32 import crc32
+
+    try:
+        from fastcrc.crc32 import iso_hdlc
+    except ImportError as error:
+        raise SystemExit("Install fastcrc to run the library comparison") from error
+
+    data = random.Random(42).randbytes(SIZES[-1])
+    expected = zlib.crc32(data)
+    methods = {"pycrc32": crc32, "zlib": zlib.crc32, "fastcrc": iso_hdlc}
+    for fn in methods.values():
+        assert fn(data) == expected
+
+    timings = {name: [] for name in methods}
+    names = list(methods)
+    for i in range(rounds):
+        offset = i % len(names)
+        for name in names[offset:] + names[:offset]:
+            fn = methods[name]
+            timings[name].append(time_case(timeit.Timer("fn(data)", globals=locals()), 0.2))
+
+    print(
+        f"32 MiB IEEE CRC32, Python {platform.python_version()}, "
+        f"{platform.system()} {platform.machine()} (median of {rounds} batches)"
+    )
+    print("\n| Library | Median time (ms) |\n|:--|--:|")
+    for name, samples in timings.items():
+        print(f"| `{name}` | {statistics.median(samples) * 1e3:.2f} |")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", help="Python executable with the baseline wheel")
     parser.add_argument("--candidate", help="Python executable with the candidate wheel")
     parser.add_argument("--rounds", type=int, default=5)
+    parser.add_argument("--libraries", action="store_true", help="Compare pycrc32, zlib, and fastcrc")
     parser.add_argument(
         "--max-regression", type=float, metavar="PERCENT",
         help="Fail if the median slowdown exceeds this percentage and 3 ns per call",
@@ -123,8 +158,13 @@ def main():
     if args.worker:
         print(json.dumps(worker(args.zlib)))
         return 0
-    if not (args.baseline and args.candidate) or args.rounds < 3:
-        parser.error("specify --baseline, --candidate, and at least 3 rounds")
+    if args.rounds < 3:
+        parser.error("specify at least 3 rounds")
+    if args.libraries:
+        compare_libraries(args.rounds)
+        return 0
+    if not (args.baseline and args.candidate):
+        parser.error("specify --baseline and --candidate, or use --libraries")
     results = run_benchmark(args.baseline, args.candidate, args.rounds)
     return report(results, args.max_regression)
 
